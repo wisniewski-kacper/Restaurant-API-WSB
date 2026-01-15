@@ -81,7 +81,7 @@ app.UseMiddleware<ExceptionHandlerMiddleware>();
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
-    await context.Database.MigrateAsync();
+    await context.Database.EnsureCreatedAsync();
     await DbSeeder.SeedAsync(context);
 }
 
