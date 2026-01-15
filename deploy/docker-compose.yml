@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: restaurant-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - restaurant-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: restaurant-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Server=${DB_SERVER};Port=${DB_PORT};Database=${DB_NAME};User=${DB_USER};Password=${DB_PASSWORD};
+      - Jwt__Key=${JWT_KEY}
+      - Jwt__Issuer=${JWT_ISSUER}
+      - Jwt__Audience=${JWT_AUDIENCE}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - restaurant-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  client:
+    build:
+      context: ../../restaurant-crm-client
+      dockerfile: Dockerfile
+      args:
+        - API_BASE_URL=http://localhost:8080
+    container_name: restaurant-client
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    networks:
+      - restaurant-network
+    volumes:
+      - ./nginx/client.conf:/etc/nginx/conf.d/default.conf:ro
+
+  kitchen:
+    build:
+      context: ../../restaurant-crm-kitchen
+      dockerfile: Dockerfile
+      args:
+        - API_BASE_URL=http://localhost:8080
+    container_name: restaurant-kitchen
+    ports:
+      - "5174:80"
+    depends_on:
+      - api
+    networks:
+      - restaurant-network
+    volumes:
+      - ./nginx/kitchen.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  mysql_data:
+    name: restaurant_mysql_data
+
+networks:
+  restaurant-network:
+    driver: bridge
